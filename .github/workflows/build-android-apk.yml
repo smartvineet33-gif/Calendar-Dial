@@ -20,7 +20,7 @@ jobs:
 
       - name: Install web dependencies & build offline bundle
         run: |
-          npm install
+          npm install --legacy-peer-deps
           npm run build
           mkdir -p android-app/app/src/main/assets
           cp -r dist/* android-app/app/src/main/assets/
@@ -33,11 +33,13 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0"
 
-      - name: Set up Gradle 8.7
+      - name: Set up Gradle 8.9
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.7"
+          gradle-version: "8.9"
 
       - name: Build Debug APK
         run: gradle -p android-app assembleDebug --no-daemon

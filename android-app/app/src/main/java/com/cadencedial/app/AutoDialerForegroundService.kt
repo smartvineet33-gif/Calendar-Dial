@@ -45,6 +45,7 @@ class AutoDialerForegroundService : Service() {
                 if (reminderId != null) {
                     val reminder = ReminderStore.getReminderById(this, reminderId)
                     if (reminder != null) {
+                        startForegroundSafe(buildAlertNotification(reminder, isFullScreen = false))
                         placeDirectCallWithOverlay(reminder)
                     }
                 }
