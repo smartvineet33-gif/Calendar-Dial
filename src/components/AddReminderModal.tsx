@@ -456,6 +456,13 @@ export const AddReminderModal: React.FC<AddReminderModalProps> = ({
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
+                  onClick={() => handleQuickPreset(1)}
+                  className="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700"
+                >
+                  +1m
+                </button>
+                <button
+                  type="button"
                   onClick={() => handleQuickPreset(15)}
                   className="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 hover:bg-slate-200 text-slate-700"
                 >

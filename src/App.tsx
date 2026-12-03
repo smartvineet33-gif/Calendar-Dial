@@ -78,6 +78,55 @@ function loadInitialState<T>(key: string, fallback: () => T): T {
   }
 }
 
+function requestWebNotificationPermission() {
+  if (typeof window === 'undefined' || !('Notification' in window)) return;
+  if (Notification.permission === 'default') {
+    Notification.requestPermission().catch(() => {});
+  }
+}
+
+function notifyAndVibrate(reminder: CallReminder) {
+  if (typeof window === 'undefined') return;
+  if (/HeadlessChrome/i.test(navigator.userAgent)) return;
+
+  if ('vibrate' in navigator && typeof navigator.vibrate === 'function') {
+    try {
+      navigator.vibrate([300, 120, 300, 120, 300]);
+    } catch {
+      // Ignore vibration restrictions
+    }
+  }
+
+  if ('Notification' in window && Notification.permission === 'granted') {
+    const title = `Call Due: ${reminder.contactName}`;
+    const options: NotificationOptions = {
+      body: `${reminder.phoneNumber} — ${reminder.note}`,
+      icon: '/pwa-192x192.png',
+      badge: '/pwa-192x192.png',
+      tag: `cadence-dial-${reminder.id}`,
+      requireInteraction: true,
+    };
+
+    if ('serviceWorker' in navigator && navigator.serviceWorker) {
+      navigator.serviceWorker.ready
+        .then((reg) => reg.showNotification(title, options))
+        .catch(() => {
+          try {
+            new Notification(title, options);
+          } catch {
+            // Ignore notification errors in restricted contexts
+          }
+        });
+    } else {
+      try {
+        new Notification(title, options);
+      } catch {
+        // Ignore notification errors
+      }
+    }
+  }
+}
+
 export default function App() {
   const autostart =
     typeof window !== 'undefined' &&
@@ -148,6 +197,14 @@ export default function App() {
 
   const deferredActiveCallReminderRef = useRef<CallReminder | null>(null);
   const firedAlarmsRef = useRef<Set<string>>(new Set());
+  const remindersRef = useRef(reminders);
+  const callListsRef = useRef(callLists);
+  const triggerReminderFlowRef = useRef<
+    (reminder: CallReminder, envOverride?: DeviceEnvironment) => void
+  >(() => {});
+
+  remindersRef.current = reminders;
+  callListsRef.current = callLists;
 
   // Persist to localStorage
   useEffect(() => {
@@ -242,27 +299,29 @@ export default function App() {
     return () => window.clearInterval(timer);
   }, [activeCallState]);
 
+  const isOverlayActive = Boolean(
+    countdownState || activeCallState || postCallReminder
+  );
+
   // Power Dialer Rest Gap Countdown
   useEffect(() => {
     if (
       !powerDialerState.activeListId ||
       powerDialerState.restSecondsRemaining === null ||
-      countdownState ||
-      activeCallState ||
-      postCallReminder
+      isOverlayActive
     ) {
       return;
     }
 
     if (powerDialerState.restSecondsRemaining <= 0) {
-      const list = callLists.find(
+      const list = callListsRef.current.find(
         (l) => l.id === powerDialerState.activeListId
       );
       const nextId = list?.reminderIds[powerDialerState.currentIndex];
-      const nextRem = reminders.find((r) => r.id === nextId);
+      const nextRem = remindersRef.current.find((r) => r.id === nextId);
       setPowerDialerState((prev) => ({ ...prev, restSecondsRemaining: null }));
       if (nextRem) {
-        triggerReminderFlow(nextRem);
+        triggerReminderFlowRef.current(nextRem);
       }
       return;
     }
@@ -278,29 +337,55 @@ export default function App() {
     }, 1000);
 
     return () => window.clearTimeout(timer);
-  });
+  }, [
+    powerDialerState.activeListId,
+    powerDialerState.currentIndex,
+    powerDialerState.restSecondsRemaining,
+    isOverlayActive,
+  ]);
 
-  // Live wall-clock alarm watcher: fires exact scheduled calls when due
+  // Live wall-clock alarm watcher: fires exact scheduled calls when due and catches up on foreground resume
   useEffect(() => {
-    if (!hasCompletedOnboarding || countdownState || activeCallState || postCallReminder) {
+    if (!hasCompletedOnboarding || isOverlayActive) {
       return;
     }
+
     const checkDue = () => {
       const now = Date.now();
-      const due = reminders.find((r) => {
-        if (r.status !== 'SCHEDULED' && r.status !== 'SNOOZED') return false;
-        const ts = Date.parse(r.scheduledAt);
-        const key = `${r.id}:${r.scheduledAt}`;
-        return ts <= now && now - ts < 5 * 60 * 1000 && !firedAlarmsRef.current.has(key);
-      });
+      const due = remindersRef.current
+        .filter((r) => r.status === 'SCHEDULED' || r.status === 'SNOOZED')
+        .sort((a, b) => Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt))
+        .find((r) => {
+          const ts = Date.parse(r.scheduledAt);
+          const key = `${r.id}:${r.scheduledAt}`;
+          return (
+            !Number.isNaN(ts) &&
+            ts <= now &&
+            !firedAlarmsRef.current.has(key)
+          );
+        });
       if (due) {
         firedAlarmsRef.current.add(`${due.id}:${due.scheduledAt}`);
-        triggerReminderFlow(due);
+        triggerReminderFlowRef.current(due);
       }
     };
-    const interval = window.setInterval(checkDue, 5000);
-    return () => window.clearInterval(interval);
-  });
+
+    checkDue();
+    const interval = window.setInterval(checkDue, 1000);
+    const handleResume = () => {
+      if (document.visibilityState === 'visible') {
+        checkDue();
+      }
+    };
+    document.addEventListener('visibilitychange', handleResume);
+    window.addEventListener('focus', checkDue);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', handleResume);
+      window.removeEventListener('focus', checkDue);
+    };
+  }, [hasCompletedOnboarding, isOverlayActive, reminders]);
 
   const triggerReminderFlow = (
     reminder: CallReminder,
@@ -331,6 +416,7 @@ export default function App() {
 
     if (decision.action === 'IOS_RICH_NOTIFICATION') {
       playSafetyChime();
+      notifyAndVibrate(reminder);
       setCountdownState({
         reminder,
         secondsRemaining: settings.countdownSeconds,
@@ -341,6 +427,7 @@ export default function App() {
     }
 
     playSafetyChime();
+    notifyAndVibrate(reminder);
     setCountdownState({
       reminder,
       secondsRemaining: decision.countdownSeconds,
@@ -351,6 +438,8 @@ export default function App() {
       `${decision.reason} (${reminder.contactName})`
     );
   };
+
+  triggerReminderFlowRef.current = triggerReminderFlow;
 
   // Resume deferred call automatically if user ends simulated active call
   const handleToggleActiveCall = () => {
@@ -416,6 +505,7 @@ export default function App() {
       );
     }
 
+    requestWebNotificationPermission();
     setIsAddModalOpen(false);
     setEditingReminder(null);
     setHasCompletedOnboarding(true);
@@ -697,7 +787,10 @@ export default function App() {
                       onSelectPlatform={(platform: OsPlatform) =>
                         setDeviceEnv((prev) => ({ ...prev, platform }))
                       }
-                      onComplete={() => setHasCompletedOnboarding(true)}
+                      onComplete={() => {
+                        requestWebNotificationPermission();
+                        setHasCompletedOnboarding(true);
+                      }}
                     />
                   ) : (
                     <PhoneDashboard
@@ -780,12 +873,15 @@ export default function App() {
                       onUpdateSettings={(patch) =>
                         setSettings((prev) => ({ ...prev, ...patch }))
                       }
-                      onTogglePermission={(key) =>
+                      onTogglePermission={(key) => {
+                        if (key === 'notifications' && !permissions.notifications) {
+                          requestWebNotificationPermission();
+                        }
                         setPermissions((prev) => ({
                           ...prev,
                           [key]: !prev[key],
-                        }))
-                      }
+                        }));
+                      }}
                       onReopenOnboarding={() =>
                         setHasCompletedOnboarding(false)
                       }

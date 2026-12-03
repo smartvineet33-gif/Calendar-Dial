@@ -813,6 +813,7 @@ export const PhoneDashboard: React.FC<PhoneDashboardProps> = ({
                   ['systemAlertWindow', 'SYSTEM_ALERT_WINDOW (Overlay)'],
                   ['readPhoneState', 'READ_PHONE_STATE (Busy/End)'],
                   ['readContacts', 'READ_CONTACTS (Phonebook)'],
+                  ['notifications', 'POST_NOTIFICATIONS (Call Alerts)'],
                 ] as const
               ).map(([key, label]) => (
                 <label

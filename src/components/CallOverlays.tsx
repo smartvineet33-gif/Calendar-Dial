@@ -54,7 +54,7 @@ export const PreCallCountdownOverlay: React.FC<PreCallCountdownProps> = ({
   if (platform === 'IOS') {
     return (
       <div
-        className="absolute inset-0 z-40 bg-slate-950/85 backdrop-blur-sm flex flex-col justify-start p-4 pt-8"
+        className="fixed inset-0 z-50 md:absolute bg-slate-950/85 backdrop-blur-sm flex flex-col justify-start p-4 pt-8"
         role="dialog"
         aria-modal="true"
         aria-label="iOS Rich Call Notification"
@@ -127,7 +127,7 @@ export const PreCallCountdownOverlay: React.FC<PreCallCountdownProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-40 bg-slate-950 text-white flex flex-col justify-between p-5"
+      className="fixed inset-0 z-50 md:absolute bg-slate-950 text-white flex flex-col justify-between p-5"
       role="dialog"
       aria-modal="true"
       aria-label="Pre-Call Safety Countdown"
@@ -247,7 +247,7 @@ export const InCallFloatingOverlayScreen: React.FC<
 
   return (
     <div
-      className="absolute inset-0 z-40 bg-slate-950 text-white flex flex-col justify-between p-4"
+      className="fixed inset-0 z-50 md:absolute bg-slate-950 text-white flex flex-col justify-between p-4"
       role="dialog"
       aria-modal="true"
       aria-label="Active Call with Floating Call Note Overlay"
@@ -434,7 +434,7 @@ export const PostCallSummaryModal: React.FC<PostCallSummaryModalProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-50 bg-slate-950/70 backdrop-blur-xs flex items-end justify-center"
+      className="fixed inset-0 z-50 md:absolute bg-slate-950/70 backdrop-blur-xs flex items-end justify-center"
       role="dialog"
       aria-modal="true"
       aria-labelledby="post-call-title"
