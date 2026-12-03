@@ -1,0 +1,6 @@
+{
+  "name": "Cadence Dial",
+  "description": "Smart Auto-Dialer & Call Reminder App for Android with automated calling, floating in-call note overlays, snooze fallback, power dialer, and post-call CRM.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
