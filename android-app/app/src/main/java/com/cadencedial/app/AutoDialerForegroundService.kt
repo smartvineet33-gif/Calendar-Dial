@@ -51,9 +51,42 @@ class AutoDialerForegroundService : Service() {
                 }
                 return START_NOT_STICKY
             }
+            ACTION_SNOOZE_CALL -> {
+                val reminderId = intent.getStringExtra(AlarmScheduler.EXTRA_REMINDER_ID)
+                stopAlertSound()
+                if (reminderId != null) {
+                    val reminder = ReminderStore.getReminderById(this, reminderId)
+                    val settings = ReminderStore.getSettings(this)
+                    if (reminder != null) {
+                        val nextMs = System.currentTimeMillis() + settings.snoozeMinutes * 60_000L
+                        ReminderStore.updateReminderAfterAction(
+                            this,
+                            reminder.id,
+                            "SNOOZED",
+                            nextMs,
+                            reminder.retryCount + 1
+                        )
+                        AlarmScheduler.scheduleExactCall(this, reminder.id, nextMs)
+                    }
+                }
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_CANCEL_CALL -> {
+                val reminderId = intent.getStringExtra(AlarmScheduler.EXTRA_REMINDER_ID)
+                stopAlertSound()
+                if (reminderId != null) {
+                    ReminderStore.updateReminderAfterAction(this, reminderId, "CANCELLED")
+                }
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
             ACTION_DISMISS_OVERLAY -> {
                 removeOverlay()
                 stopAlertSound()
+                stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -63,7 +96,7 @@ class AutoDialerForegroundService : Service() {
         val reminder = ReminderStore.getReminderById(this, reminderId) ?: return START_NOT_STICKY
         val settings = ReminderStore.getSettings(this)
 
-        // Start foreground immediately for Android 8-15 compliance
+        // Start foreground immediately with safe type fallback for Android 14/15
         val initialNotif = buildAlertNotification(reminder, isFullScreen = true)
         startForegroundSafe(initialNotif)
 
@@ -93,7 +126,7 @@ class AutoDialerForegroundService : Service() {
         try {
             startActivity(alertIntent)
         } catch (_: Exception) {
-            // Full-screen intent notification remains posted so lock screen / heads-up triggers
+            // Notification with FullScreenIntent + Call Now / Snooze / Cancel actions remains active
         }
 
         return START_NOT_STICKY
@@ -106,15 +139,19 @@ class AutoDialerForegroundService : Service() {
                     this,
                     Manifest.permission.CALL_PHONE
                 ) == PackageManager.PERMISSION_GRANTED
-                if (hasCallPerm) {
-                    startForeground(NOTIF_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL)
+                val fgsType = if (hasCallPerm) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
                 } else {
-                    startForeground(NOTIF_ID, notification)
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
                 }
+                startForeground(NOTIF_ID, notification, fgsType)
             } else {
                 startForeground(NOTIF_ID, notification)
             }
         } catch (_: SecurityException) {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm?.notify(NOTIF_ID, notification)
+        } catch (_: Exception) {
             val nm = getSystemService(NotificationManager::class.java)
             nm?.notify(NOTIF_ID, notification)
         }
@@ -255,6 +292,7 @@ class AutoDialerForegroundService : Service() {
     }
 
     private fun buildAlertNotification(reminder: NativeReminder, isFullScreen: Boolean): Notification {
+        val settings = ReminderStore.getSettings(this)
         val alertIntent = Intent(this, CallAlertActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             putExtra(AlarmScheduler.EXTRA_REMINDER_ID, reminder.id)
@@ -266,19 +304,53 @@ class AutoDialerForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val dialNowIntent = PendingIntent.getService(
+            this,
+            (reminder.id + "_dial").hashCode(),
+            Intent(this, AutoDialerForegroundService::class.java).apply {
+                action = ACTION_DIAL_NOW
+                putExtra(AlarmScheduler.EXTRA_REMINDER_ID, reminder.id)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val snoozeIntent = PendingIntent.getService(
+            this,
+            (reminder.id + "_snooze").hashCode(),
+            Intent(this, AutoDialerForegroundService::class.java).apply {
+                action = ACTION_SNOOZE_CALL
+                putExtra(AlarmScheduler.EXTRA_REMINDER_ID, reminder.id)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val cancelIntent = PendingIntent.getService(
+            this,
+            (reminder.id + "_cancel").hashCode(),
+            Intent(this, AutoDialerForegroundService::class.java).apply {
+                action = ACTION_CANCEL_CALL
+                putExtra(AlarmScheduler.EXTRA_REMINDER_ID, reminder.id)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Scheduled Call: ${reminder.contactName}")
             .setContentText(reminder.note)
+            .setStyle(NotificationCompat.BigTextStyle().bigText("${reminder.phoneNumber}\n${reminder.note}"))
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setOngoing(true)
+            .setContentIntent(fullScreenPendingIntent)
+            .addAction(0, "Call Now", dialNowIntent)
+            .addAction(0, "Snooze ${settings.snoozeMinutes}m", snoozeIntent)
+            .addAction(0, "Cancel", cancelIntent)
 
         if (isFullScreen) {
             builder.setFullScreenIntent(fullScreenPendingIntent, true)
-        } else {
-            builder.setContentIntent(fullScreenPendingIntent)
         }
         return builder.build()
     }
@@ -293,6 +365,7 @@ class AutoDialerForegroundService : Service() {
             ).apply {
                 description = "Full-screen pre-call countdown and auto-dialer alerts"
                 enableVibration(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
             }
             nm.createNotificationChannel(channel)
         }
@@ -310,6 +383,8 @@ class AutoDialerForegroundService : Service() {
         const val NOTIF_ID = 4021
         const val ACTION_START_COUNTDOWN = "com.cadencedial.app.ACTION_START_COUNTDOWN"
         const val ACTION_DIAL_NOW = "com.cadencedial.app.ACTION_DIAL_NOW"
+        const val ACTION_SNOOZE_CALL = "com.cadencedial.app.ACTION_SNOOZE_CALL"
+        const val ACTION_CANCEL_CALL = "com.cadencedial.app.ACTION_CANCEL_CALL"
         const val ACTION_DISMISS_OVERLAY = "com.cadencedial.app.ACTION_DISMISS_OVERLAY"
     }
 }

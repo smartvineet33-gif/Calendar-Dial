@@ -347,10 +347,10 @@ export const NativeCodeView: React.FC = () => {
 
       <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-1.5">
         <p className="text-xs font-bold text-blue-950">
-          Build Free Android APK for Closed-App Background Triggering
+          Build Free Android APK &amp; iOS IPA for Closed-App Triggering
         </p>
         <p className="text-xs text-blue-900 leading-relaxed">
-          This repository includes a complete <span className="font-mono">android-app/</span> Kotlin project and a free GitHub Actions workflow (<span className="font-mono">.github/workflows/build-android-apk.yml</span>). Push to GitHub and download <span className="font-mono">CadenceDial-Android-APK</span> from the Actions tab—or open <span className="font-mono">android-app/</span> in Android Studio to install over USB.
+          This repository includes both <span className="font-mono">android-app/</span> (Kotlin <span className="font-mono">AlarmManager</span> APK via <span className="font-mono">build-android-apk.yml</span>) and <span className="font-mono">ios-app/</span> (Swift <span className="font-mono">UNUserNotificationCenter</span> unsigned <span className="font-mono">.ipa</span> via <span className="font-mono">build-ios-ipa.yml</span> for Sideloadly / AltStore). Push to GitHub and download either build artifact from the Actions tab.
         </p>
       </div>
 

@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Check, Copy, Download, Share, Smartphone, WifiOff, X } from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
+import { isIosNativeShell } from '../core/nativeBridge';
 
 export const PWAInstallControl: React.FC<{
   variant?: 'card' | 'compact';
@@ -9,7 +10,7 @@ export const PWAInstallControl: React.FC<{
   const [showGuideModal, setShowGuideModal] = useState(false);
   const [copiedUrl, setCopiedUrl] = useState(false);
 
-  if (isInstalled) {
+  if (isInstalled || isIosNativeShell()) {
     return null;
   }
 
@@ -172,9 +173,10 @@ export const PWAInstallControl: React.FC<{
                   Need Closed-App Background Triggers?
                 </p>
                 <p className="text-amber-900 leading-relaxed">
-                  Chrome PWAs pause timers when closed. Build the included{' '}
-                  <span className="font-mono">android-app/</span> APK via GitHub Actions (free) or Android Studio for true locked-screen{' '}
-                  <span className="font-mono">AlarmManager</span> auto-dialing.
+                  Browser PWAs pause timers when closed. Build the included{' '}
+                  <span className="font-mono">android-app/</span> APK or{' '}
+                  <span className="font-mono">ios-app/</span> unsigned{' '}
+                  <span className="font-mono">.ipa</span> (for Sideloadly / AltStore) via GitHub Actions (free) for true closed-app notifications and triggers.
                 </p>
               </div>
             </div>

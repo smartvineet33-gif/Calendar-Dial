@@ -3,6 +3,7 @@ package com.cadencedial.app
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -22,6 +23,7 @@ import androidx.webkit.WebViewAssetLoader
 
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
+    private val promptedSpecialScreens = mutableSetOf<String>()
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -64,11 +66,44 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        requestCorePermissions()
+        requestRuntimePermissionsFirst()
         webView.loadUrl("https://appassets.androidplatform.net/index.html?autostart=1")
     }
 
-    private fun requestCorePermissions() {
+    override fun onResume() {
+        super.onResume()
+        // Wait until standard runtime permission dialog finishes before stepping through special Android Settings
+        if (!hasMissingRuntimePermissions()) {
+            requestNextSpecialPermission()
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 101) {
+            requestNextSpecialPermission()
+        }
+    }
+
+    private fun hasMissingRuntimePermissions(): Boolean {
+        val perms = mutableListOf(
+            Manifest.permission.CALL_PHONE,
+            Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.READ_CONTACTS
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            perms.add(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        return perms.any {
+            ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    private fun requestRuntimePermissionsFirst() {
         val perms = mutableListOf(
             Manifest.permission.CALL_PHONE,
             Manifest.permission.READ_PHONE_STATE,
@@ -82,34 +117,74 @@ class MainActivity : AppCompatActivity() {
         }
         if (missing.isNotEmpty()) {
             ActivityCompat.requestPermissions(this, missing.toTypedArray(), 101)
+        } else {
+            requestNextSpecialPermission()
         }
+    }
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+    private fun requestNextSpecialPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !promptedSpecialScreens.contains("EXACT_ALARM")) {
             val am = getSystemService(AlarmManager::class.java)
             if (am != null && !am.canScheduleExactAlarms()) {
-                startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM))
+                promptedSpecialScreens.add("EXACT_ALARM")
+                try {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                            Uri.parse("package:$packageName")
+                        )
+                    )
+                    return
+                } catch (_: Exception) {
+                }
             }
         }
 
-        if (!Settings.canDrawOverlays(this)) {
-            startActivity(
-                Intent(
-                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                    Uri.parse("package:$packageName")
-                )
-            )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && !promptedSpecialScreens.contains("FULL_SCREEN")) {
+            val nm = getSystemService(NotificationManager::class.java)
+            if (nm != null && !nm.canUseFullScreenIntent()) {
+                promptedSpecialScreens.add("FULL_SCREEN")
+                try {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                            Uri.parse("package:$packageName")
+                        )
+                    )
+                    return
+                } catch (_: Exception) {
+                }
+            }
         }
 
-        val pm = getSystemService(PowerManager::class.java)
-        if (pm != null && !pm.isIgnoringBatteryOptimizations(packageName)) {
+        if (!Settings.canDrawOverlays(this) && !promptedSpecialScreens.contains("OVERLAY")) {
+            promptedSpecialScreens.add("OVERLAY")
             try {
                 startActivity(
                     Intent(
-                        Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                        Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                         Uri.parse("package:$packageName")
                     )
                 )
+                return
             } catch (_: Exception) {
+            }
+        }
+
+        if (!promptedSpecialScreens.contains("BATTERY")) {
+            val pm = getSystemService(PowerManager::class.java)
+            if (pm != null && !pm.isIgnoringBatteryOptimizations(packageName)) {
+                promptedSpecialScreens.add("BATTERY")
+                try {
+                    startActivity(
+                        Intent(
+                            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:$packageName")
+                        )
+                    )
+                    return
+                } catch (_: Exception) {
+                }
             }
         }
     }
@@ -123,7 +198,10 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun requestNativePermissions() {
-            runOnUiThread { requestCorePermissions() }
+            runOnUiThread {
+                promptedSpecialScreens.clear()
+                requestRuntimePermissionsFirst()
+            }
         }
     }
 }

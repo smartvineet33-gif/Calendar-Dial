@@ -11,6 +11,7 @@ import {
   validateReminderInput,
   type DialerSettings,
 } from './dialerEngine';
+import { serializeNativeSyncPayload } from './nativeBridge';
 
 const defaultSettings: DialerSettings = {
   fallbackMode: 'AUTO_SNOOZE',
@@ -256,4 +257,41 @@ test('buildCalendarIcs generates RFC 5545 event with VALARM and tel URI', () => 
   assert.match(ics, /BEGIN:VALARM/);
   assert.match(ics, /TRIGGER:PT0S/);
   assert.match(ics, /SUMMARY:Call Elena Rostova/);
+});
+
+test('serializeNativeSyncPayload excludes sample reminders and keeps user reminders + settings', () => {
+  const sample = {
+    ...createReminder(
+      {
+        contactName: 'Sample Contact',
+        phoneNumber: '+14155550100',
+        scheduledAt: '2026-12-03T11:00:00.000Z',
+        note: 'Sample call',
+        tag: 'Lead',
+        priority: 'NORMAL',
+        recurrence: 'NONE',
+      },
+      'sample-1'
+    ),
+    isSample: true,
+  };
+  const real = createReminder(
+    {
+      contactName: 'Vineet Client',
+      phoneNumber: '+919876543210',
+      scheduledAt: '2026-12-03T12:00:00.000Z',
+      note: 'Real follow-up',
+      tag: 'VIP Client',
+      priority: 'HIGH',
+      recurrence: 'NONE',
+    },
+    'real-1'
+  );
+
+  const parsed = JSON.parse(
+    serializeNativeSyncPayload([sample, real], defaultSettings)
+  );
+  assert.equal(parsed.reminders.length, 1);
+  assert.equal(parsed.reminders[0].id, 'real-1');
+  assert.equal(parsed.settings.snoozeMinutes, defaultSettings.snoozeMinutes);
 });

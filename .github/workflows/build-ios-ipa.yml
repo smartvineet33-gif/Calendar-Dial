@@ -1,0 +1,63 @@
+name: Build iOS IPA (Unsigned for Sideloadly / AltStore)
+
+on:
+  push:
+    branches: ["main", "master"]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install web dependencies & build offline bundle
+        run: |
+          npm install --legacy-peer-deps
+          npm run build
+          rm -rf ios-app/WebAssets/*
+          mkdir -p ios-app/WebAssets
+          cp -r dist/* ios-app/WebAssets/
+
+      - name: Prepare 1024x1024 iOS App Icon
+        run: |
+          sips -z 1024 1024 public/pwa-512x512.png --out ios-app/CadenceDial/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate --spec ios-app/project.yml
+
+      - name: Build Unsigned iOS App
+        run: |
+          xcodebuild \
+            -project ios-app/CadenceDial.xcodeproj \
+            -scheme CadenceDial \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath ios-app/build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+      - name: Package IPA for Sideloadly / AltStore
+        run: |
+          mkdir -p ios-app/ipa_out/Payload
+          cp -R ios-app/build/Build/Products/Release-iphoneos/CadenceDial.app ios-app/ipa_out/Payload/
+          (cd ios-app/ipa_out && zip -qr ../../CadenceDial-iOS-Unsigned.ipa Payload)
+
+      - name: Upload CadenceDial iOS IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: CadenceDial-iOS-IPA
+          path: CadenceDial-iOS-Unsigned.ipa

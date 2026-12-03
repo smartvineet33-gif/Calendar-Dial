@@ -11,6 +11,7 @@ import {
   type ReminderInput,
   type ReminderTag,
 } from '../core/dialerEngine';
+import { isIosNativeShell } from '../core/nativeBridge';
 import { PHONEBOOK_CONTACTS } from '../data/seedData';
 
 interface AddReminderModalProps {
@@ -69,7 +70,9 @@ export const AddReminderModal: React.FC<AddReminderModalProps> = ({
   const [recurrence, setRecurrence] = useState<RecurrenceRule>('NONE');
   const [customIntervalDays, setCustomIntervalDays] = useState(3);
   const [callListId, setCallListId] = useState('');
-  const [exportCalendar, setExportCalendar] = useState(platform === 'IOS');
+  const [exportCalendar, setExportCalendar] = useState(
+    platform === 'IOS' && !isIosNativeShell()
+  );
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const [isListening, setIsListening] = useState(false);
@@ -80,7 +83,7 @@ export const AddReminderModal: React.FC<AddReminderModalProps> = ({
     setErrors({});
     setDictationTranscript('');
     setIsListening(false);
-    setExportCalendar(platform === 'IOS');
+    setExportCalendar(platform === 'IOS' && !isIosNativeShell());
     if (editingReminder) {
       setContactName(editingReminder.contactName);
       setPhoneNumber(editingReminder.phoneNumber);

@@ -27,6 +27,13 @@ import {
   type ReminderInput,
 } from './core/dialerEngine';
 import {
+  isIosNativeShell,
+  openNativePhoneDialer,
+  registerNativeActionListener,
+  requestNativeShellPermissions,
+  syncToNativeShell,
+} from './core/nativeBridge';
+import {
   createInitialCallLogs,
   createInitialReminders,
   DEFAULT_SETTINGS,
@@ -156,9 +163,10 @@ export default function App() {
 
   const [deviceEnv, setDeviceEnv] = useState<DeviceEnvironment>(() => {
     const isIOS =
-      typeof navigator !== 'undefined' &&
-      (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
-        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+      isIosNativeShell() ||
+      (typeof navigator !== 'undefined' &&
+        (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)));
     return {
       platform: isIOS ? 'IOS' : 'ANDROID',
       isOnActiveCall: false,
@@ -229,21 +237,7 @@ export default function App() {
         STORAGE_KEYS.onboarded,
         JSON.stringify(hasCompletedOnboarding)
       );
-      const androidBridge = (
-        window as unknown as {
-          AndroidDialer?: {
-            syncReminders?: (payloadJson: string) => void;
-          };
-        }
-      ).AndroidDialer;
-      if (androidBridge?.syncReminders) {
-        androidBridge.syncReminders(
-          JSON.stringify({
-            reminders: reminders.filter((r) => !r.isSample),
-            settings,
-          })
-        );
-      }
+      syncToNativeShell(reminders, settings);
     } catch {
       // Ignore storage quota errors
     }
@@ -409,6 +403,49 @@ export default function App() {
     };
   }, [hasCompletedOnboarding, isOverlayActive, reminders]);
 
+  // Listen for iOS UNUserNotificationCenter Lock Screen / Banner actions
+  useEffect(() => {
+    return registerNativeActionListener((action) => {
+      const target = remindersRef.current.find(
+        (r) => r.id === action.reminderId
+      );
+      if (!target) return;
+
+      firedAlarmsRef.current.add(`${target.id}:${target.scheduledAt}`);
+      setHasCompletedOnboarding(true);
+      setSection('PROTOTYPE');
+
+      if (action.type === 'callNow') {
+        setCountdownState(null);
+        setActiveCallState({ reminder: target, elapsedSeconds: 0 });
+        setGuardrailNotice(
+          `Dialing ${target.contactName} from iOS Lock Screen action — review your Call Note below.`
+        );
+        appendTrace(
+          'iOS Notification: Call Now',
+          `Dialing ${target.contactName} (${target.phoneNumber})`
+        );
+      } else if (action.type === 'snooze') {
+        const mins = action.snoozeMinutes ?? settings.snoozeMinutes;
+        const snoozed = snoozeReminder(target, mins, Date.now(), true);
+        setReminders((prev) =>
+          prev.map((r) => (r.id === snoozed.id ? snoozed : r))
+        );
+        setCountdownState(null);
+        setGuardrailNotice(`Snoozed ${target.contactName} for ${mins} minutes.`);
+        appendTrace('iOS Notification: Snooze', `${target.contactName} +${mins}m`);
+      } else if (action.type === 'whatsapp') {
+        setGuardrailNotice(
+          `Opened WhatsApp fallback for ${target.contactName}.`
+        );
+        appendTrace('iOS Notification: WhatsApp', target.contactName);
+      } else if (action.type === 'cancel') {
+        setCountdownState(null);
+        appendTrace('iOS Notification: Dismissed', target.contactName);
+      }
+    });
+  }, [settings.snoozeMinutes]);
+
   const triggerReminderFlow = (
     reminder: CallReminder,
     envOverride?: DeviceEnvironment
@@ -486,17 +523,24 @@ export default function App() {
   const handleExportCalendar = (rem: CallReminder) => {
     if (typeof document !== 'undefined' && !/HeadlessChrome/i.test(navigator.userAgent)) {
       const ics = buildCalendarIcs(rem);
-      const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = `call-${rem.contactName
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, '-')}.ics`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+      const isIOS =
+        /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (isIOS) {
+        window.location.href = `data:text/calendar;charset=utf-8,${encodeURIComponent(ics)}`;
+      } else {
+        const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `call-${rem.contactName
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')}.ics`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+      }
     }
     setGuardrailNotice(
       `Calendar Alarm (.ics) ready for ${rem.contactName} — tap Add in iPhone Calendar so iOS alerts you even when the app is closed.`
@@ -576,6 +620,7 @@ export default function App() {
     if (/HeadlessChrome/i.test(navigator.userAgent)) return;
     const sanitized = phoneNumber.replace(/[^\d+]/g, '');
     if (!sanitized) return;
+    if (openNativePhoneDialer(sanitized)) return;
     const link = document.createElement('a');
     link.href = `tel:${sanitized}`;
     link.style.display = 'none';
@@ -935,14 +980,16 @@ export default function App() {
                         if (key === 'notifications' && !permissions.notifications) {
                           requestWebNotificationPermission();
                         }
+                        requestNativeShellPermissions();
                         setPermissions((prev) => ({
                           ...prev,
                           [key]: !prev[key],
                         }));
                       }}
-                      onReopenOnboarding={() =>
-                        setHasCompletedOnboarding(false)
-                      }
+                      onReopenOnboarding={() => {
+                        requestNativeShellPermissions();
+                        setHasCompletedOnboarding(false);
+                      }}
                       onDismissMissed={(id) =>
                         setReminders((prev) =>
                           prev.map((r) =>
