@@ -40,6 +40,7 @@ export interface CallReminder {
   retryCount: number;
   callListId?: string;
   createdAt: string;
+  isSample?: boolean;
 }
 
 export interface CallLogEntry {

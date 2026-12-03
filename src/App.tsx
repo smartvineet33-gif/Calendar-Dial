@@ -222,6 +222,21 @@ export default function App() {
         STORAGE_KEYS.onboarded,
         JSON.stringify(hasCompletedOnboarding)
       );
+      const androidBridge = (
+        window as unknown as {
+          AndroidDialer?: {
+            syncReminders?: (payloadJson: string) => void;
+          };
+        }
+      ).AndroidDialer;
+      if (androidBridge?.syncReminders) {
+        androidBridge.syncReminders(
+          JSON.stringify({
+            reminders: reminders.filter((r) => !r.isSample),
+            settings,
+          })
+        );
+      }
     } catch {
       // Ignore storage quota errors
     }
@@ -481,6 +496,7 @@ export default function App() {
                     ? input.customIntervalDays ?? 3
                     : undefined,
                 callListId: input.callListId,
+                isSample: false,
               }
             : r
         )

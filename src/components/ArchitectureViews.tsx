@@ -345,6 +345,15 @@ export const NativeCodeView: React.FC = () => {
         </div>
       </div>
 
+      <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200 space-y-1.5">
+        <p className="text-xs font-bold text-blue-950">
+          Build Free Android APK for Closed-App Background Triggering
+        </p>
+        <p className="text-xs text-blue-900 leading-relaxed">
+          This repository includes a complete <span className="font-mono">android-app/</span> Kotlin project and a free GitHub Actions workflow (<span className="font-mono">.github/workflows/build-android-apk.yml</span>). Push to GitHub and download <span className="font-mono">CadenceDial-Android-APK</span> from the Actions tab—or open <span className="font-mono">android-app/</span> in Android Studio to install over USB.
+        </p>
+      </div>
+
       <div className="bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>

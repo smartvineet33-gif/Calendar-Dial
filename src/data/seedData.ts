@@ -97,6 +97,7 @@ export function createInitialReminders(nowMs: number = Date.now()): CallReminder
       retryCount: 0,
       callListId: 'list-billing',
       createdAt: isoOffset(-180),
+      isSample: true,
     },
     {
       id: 'rem-102',
@@ -112,6 +113,7 @@ export function createInitialReminders(nowMs: number = Date.now()): CallReminder
       retryCount: 0,
       callListId: 'list-billing',
       createdAt: isoOffset(-320),
+      isSample: true,
     },
     {
       id: 'rem-103',
@@ -127,6 +129,7 @@ export function createInitialReminders(nowMs: number = Date.now()): CallReminder
       retryCount: 0,
       callListId: 'list-morning',
       createdAt: isoOffset(-240),
+      isSample: true,
     },
     {
       id: 'rem-104',
@@ -142,6 +145,7 @@ export function createInitialReminders(nowMs: number = Date.now()): CallReminder
       retryCount: 0,
       callListId: 'list-morning',
       createdAt: isoOffset(-150),
+      isSample: true,
     },
     {
       id: 'rem-105',
@@ -157,6 +161,7 @@ export function createInitialReminders(nowMs: number = Date.now()): CallReminder
       retryCount: 1,
       callListId: 'list-morning',
       createdAt: isoOffset(-400),
+      isSample: true,
     },
     {
       id: 'rem-106',
@@ -171,6 +176,7 @@ export function createInitialReminders(nowMs: number = Date.now()): CallReminder
       status: 'MISSED',
       retryCount: 3,
       createdAt: isoOffset(-600),
+      isSample: true,
     },
   ];
 }

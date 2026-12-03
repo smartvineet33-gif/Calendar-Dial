@@ -166,6 +166,17 @@ export const PWAInstallControl: React.FC<{
                   </li>
                 </ol>
               </div>
+
+              <div className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/60">
+                <p className="font-bold text-amber-950 mb-1">
+                  Need Closed-App Background Triggers?
+                </p>
+                <p className="text-amber-900 leading-relaxed">
+                  Chrome PWAs pause timers when closed. Build the included{' '}
+                  <span className="font-mono">android-app/</span> APK via GitHub Actions (free) or Android Studio for true locked-screen{' '}
+                  <span className="font-mono">AlarmManager</span> auto-dialing.
+                </p>
+              </div>
             </div>
 
             <button
