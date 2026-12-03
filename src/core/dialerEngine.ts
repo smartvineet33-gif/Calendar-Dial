@@ -502,3 +502,65 @@ export function parseVoiceDictation(
 
   return result;
 }
+
+function formatIcsUtc(ms: number): string {
+  return new Date(ms)
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d{3}Z$/, 'Z');
+}
+
+function escapeIcsText(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/\r?\n/g, '\\n')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;');
+}
+
+export function buildCalendarIcs(
+  reminder: Pick<
+    CallReminder,
+    'id' | 'contactName' | 'phoneNumber' | 'scheduledAt' | 'note' | 'tag'
+  >,
+  nowMs: number = Date.now()
+): string {
+  const parsed = Date.parse(reminder.scheduledAt);
+  const startMs = Number.isNaN(parsed) ? nowMs : parsed;
+  const endMs = startMs + 15 * 60 * 1000;
+  const sanitized = reminder.phoneNumber.replace(/[^\d+]/g, '');
+  const digits = reminder.phoneNumber.replace(/\D/g, '');
+  const summary = `Call ${reminder.contactName} (${reminder.phoneNumber})`;
+  const description = [
+    `Tag: ${reminder.tag}`,
+    `Notes: ${reminder.note}`,
+    sanitized ? `Tap to Dial: tel:${sanitized}` : '',
+    digits ? `WhatsApp: https://wa.me/${digits}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//Cadence Dial//Call Reminder//EN',
+    'CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT',
+    `UID:${reminder.id}@cadencedial.app`,
+    `DTSTAMP:${formatIcsUtc(nowMs)}`,
+    `DTSTART:${formatIcsUtc(startMs)}`,
+    `DTEND:${formatIcsUtc(endMs)}`,
+    `SUMMARY:${escapeIcsText(summary)}`,
+    `DESCRIPTION:${escapeIcsText(description)}`,
+    ...(sanitized ? [`URL;VALUE=URI:tel:${sanitized}`] : []),
+    'BEGIN:VALARM',
+    'TRIGGER:PT0S',
+    'ACTION:DISPLAY',
+    `DESCRIPTION:${escapeIcsText(`Call ${reminder.contactName}: ${reminder.note}`)}`,
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ];
+
+  return `${lines.join('\r\n')}\r\n`;
+}

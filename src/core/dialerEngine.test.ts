@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   applyPostCallOutcome,
+  buildCalendarIcs,
   buildFallbackMessage,
   createReminder,
   evaluateTrigger,
@@ -235,4 +236,24 @@ test('parseVoiceDictation extracts contact, time, priority, tag, and note', () =
   assert.equal(parsed.priority, 'HIGH');
   assert.equal(parsed.tag, 'Payment');
   assert.match(parsed.note ?? '', /Q4 pricing and invoice 402/i);
+});
+
+test('buildCalendarIcs generates RFC 5545 event with VALARM and tel URI', () => {
+  const ics = buildCalendarIcs(
+    {
+      id: 'rem-ios-1',
+      contactName: 'Elena Rostova',
+      phoneNumber: '+1 (415) 891-4402',
+      scheduledAt: '2026-12-03T14:30:00.000Z',
+      note: 'Discuss Q4 pricing, invoice #402',
+      tag: 'Payment',
+    },
+    Date.parse('2026-12-03T10:00:00.000Z')
+  );
+  assert.match(ics, /BEGIN:VCALENDAR/);
+  assert.match(ics, /DTSTART:20261203T143000Z/);
+  assert.match(ics, /URL;VALUE=URI:tel:\+14158914402/);
+  assert.match(ics, /BEGIN:VALARM/);
+  assert.match(ics, /TRIGGER:PT0S/);
+  assert.match(ics, /SUMMARY:Call Elena Rostova/);
 });

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CalendarClock,
+  CalendarPlus,
   CheckCircle2,
   Edit3,
   History,
@@ -60,6 +61,7 @@ interface PhoneDashboardProps {
   onReopenOnboarding: () => void;
   onDismissMissed: (id: string) => void;
   onFallbackSent: (reminder: CallReminder, channel: 'WhatsApp' | 'SMS', text: string) => void;
+  onExportCalendar: (reminder: CallReminder) => void;
 }
 
 const TAG_TEXT_COLOR: Record<ReminderTag, string> = {
@@ -104,6 +106,7 @@ export const PhoneDashboard: React.FC<PhoneDashboardProps> = ({
   onReopenOnboarding,
   onDismissMissed,
   onFallbackSent,
+  onExportCalendar,
 }) => {
   const [searchQuery, setSearchQuery] = useState('');
   const [tagFilter, setTagFilter] = useState<ReminderTag | 'ALL'>('ALL');
@@ -351,6 +354,15 @@ export const PhoneDashboard: React.FC<PhoneDashboardProps> = ({
                       </button>
 
                       <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onExportCalendar(rem)}
+                          aria-label={`Add calendar alarm for ${rem.contactName}`}
+                          title="Add iPhone / Calendar Alarm (.ics)"
+                          className="min-h-[38px] min-w-[38px] rounded-lg border border-slate-200 hover:bg-blue-50 hover:text-blue-700 flex items-center justify-center text-slate-600"
+                        >
+                          <CalendarPlus className="w-3.5 h-3.5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => onEditReminder(rem)}

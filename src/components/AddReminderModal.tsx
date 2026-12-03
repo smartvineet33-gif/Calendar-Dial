@@ -5,6 +5,7 @@ import {
   validateReminderInput,
   type CallList,
   type CallReminder,
+  type OsPlatform,
   type PriorityLevel,
   type RecurrenceRule,
   type ReminderInput,
@@ -16,8 +17,13 @@ interface AddReminderModalProps {
   isOpen: boolean;
   editingReminder: CallReminder | null;
   callLists: CallList[];
+  platform: OsPlatform;
   onClose: () => void;
-  onSave: (input: ReminderInput, editingId?: string) => void;
+  onSave: (
+    input: ReminderInput,
+    editingId?: string,
+    options?: { exportCalendar?: boolean }
+  ) => void;
 }
 
 const TAG_OPTIONS: ReminderTag[] = ['VIP Client', 'Payment', 'Lead', 'Vendor'];
@@ -48,6 +54,7 @@ export const AddReminderModal: React.FC<AddReminderModalProps> = ({
   isOpen,
   editingReminder,
   callLists,
+  platform,
   onClose,
   onSave,
 }) => {
@@ -62,6 +69,7 @@ export const AddReminderModal: React.FC<AddReminderModalProps> = ({
   const [recurrence, setRecurrence] = useState<RecurrenceRule>('NONE');
   const [customIntervalDays, setCustomIntervalDays] = useState(3);
   const [callListId, setCallListId] = useState('');
+  const [exportCalendar, setExportCalendar] = useState(platform === 'IOS');
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const [isListening, setIsListening] = useState(false);
@@ -72,6 +80,7 @@ export const AddReminderModal: React.FC<AddReminderModalProps> = ({
     setErrors({});
     setDictationTranscript('');
     setIsListening(false);
+    setExportCalendar(platform === 'IOS');
     if (editingReminder) {
       setContactName(editingReminder.contactName);
       setPhoneNumber(editingReminder.phoneNumber);
@@ -232,7 +241,7 @@ export const AddReminderModal: React.FC<AddReminderModalProps> = ({
       return;
     }
 
-    onSave(payload, editingReminder?.id);
+    onSave(payload, editingReminder?.id, { exportCalendar });
   };
 
   return (
@@ -641,6 +650,21 @@ export const AddReminderModal: React.FC<AddReminderModalProps> = ({
               </select>
             </div>
           </div>
+
+          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={exportCalendar}
+              onChange={(e) => setExportCalendar(e.target.checked)}
+              className="mt-0.5 w-4 h-4 accent-blue-700"
+            />
+            <span className="text-xs text-slate-700 leading-relaxed">
+              <strong className="text-slate-900">
+                Add to iPhone / Calendar Alarm (.ics)
+              </strong>{' '}
+              — triggers a native Lock Screen alert with Call Note & 1-tap dial link even when the app is closed.
+            </span>
+          </label>
 
           <div className="pt-2 flex items-center justify-end gap-3 border-t border-slate-200">
             <button

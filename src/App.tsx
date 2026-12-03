@@ -10,6 +10,7 @@ import {
 } from 'lucide-react';
 import {
   applyPostCallOutcome,
+  buildCalendarIcs,
   createReminder,
   evaluateTrigger,
   handleCountdownTimeout,
@@ -153,11 +154,17 @@ export default function App() {
   const [permissions, setPermissions] =
     useState<PermissionState>(INITIAL_PERMISSIONS);
 
-  const [deviceEnv, setDeviceEnv] = useState<DeviceEnvironment>({
-    platform: 'ANDROID',
-    isOnActiveCall: false,
-    isDndActive: false,
-    isBatterySaverActive: true,
+  const [deviceEnv, setDeviceEnv] = useState<DeviceEnvironment>(() => {
+    const isIOS =
+      typeof navigator !== 'undefined' &&
+      (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
+    return {
+      platform: isIOS ? 'IOS' : 'ANDROID',
+      isOnActiveCall: false,
+      isDndActive: false,
+      isBatterySaverActive: true,
+    };
   });
 
   const [guardrailNotice, setGuardrailNotice] = useState<string | null>(null);
@@ -476,35 +483,66 @@ export default function App() {
     }
   };
 
-  const handleSaveReminder = (input: ReminderInput, editingId?: string) => {
+  const handleExportCalendar = (rem: CallReminder) => {
+    if (typeof document !== 'undefined' && !/HeadlessChrome/i.test(navigator.userAgent)) {
+      const ics = buildCalendarIcs(rem);
+      const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `call-${rem.contactName
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')}.ics`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.setTimeout(() => URL.revokeObjectURL(url), 5000);
+    }
+    setGuardrailNotice(
+      `Calendar Alarm (.ics) ready for ${rem.contactName} — tap Add in iPhone Calendar so iOS alerts you even when the app is closed.`
+    );
+    appendTrace(
+      'iOS Calendar Alarm (.ics)',
+      `Exported VALARM + tel: quick-dial event for ${rem.contactName}`
+    );
+  };
+
+  const handleSaveReminder = (
+    input: ReminderInput,
+    editingId?: string,
+    options?: { exportCalendar?: boolean }
+  ) => {
+    let targetForIcs: CallReminder | null = null;
     if (editingId) {
+      const existing = reminders.find((r) => r.id === editingId);
+      const updatedObj: CallReminder | null = existing
+        ? {
+            ...existing,
+            contactName: input.contactName.trim(),
+            phoneNumber: input.phoneNumber.trim(),
+            company: input.company?.trim() || undefined,
+            scheduledAt: new Date(input.scheduledAt).toISOString(),
+            note: input.note.trim(),
+            tag: input.tag,
+            priority: input.priority,
+            recurrence: input.recurrence,
+            customIntervalDays:
+              input.recurrence === 'CUSTOM'
+                ? input.customIntervalDays ?? 3
+                : undefined,
+            callListId: input.callListId,
+            isSample: false,
+          }
+        : null;
+      targetForIcs = updatedObj;
       setReminders((prev) =>
-        prev.map((r) =>
-          r.id === editingId
-            ? {
-                ...r,
-                contactName: input.contactName.trim(),
-                phoneNumber: input.phoneNumber.trim(),
-                company: input.company?.trim() || undefined,
-                scheduledAt: new Date(input.scheduledAt).toISOString(),
-                note: input.note.trim(),
-                tag: input.tag,
-                priority: input.priority,
-                recurrence: input.recurrence,
-                customIntervalDays:
-                  input.recurrence === 'CUSTOM'
-                    ? input.customIntervalDays ?? 3
-                    : undefined,
-                callListId: input.callListId,
-                isSample: false,
-              }
-            : r
-        )
+        prev.map((r) => (r.id === editingId && updatedObj ? updatedObj : r))
       );
       appendTrace('Reminder Updated', `Updated exact alarm for ${input.contactName}`);
     } else {
       const newId = `rem-${Date.now()}`;
       const created = createReminder(input, newId);
+      targetForIcs = created;
       setReminders((prev) => [created, ...prev]);
       if (input.callListId) {
         setCallLists((prev) =>
@@ -519,6 +557,10 @@ export default function App() {
         'Exact Alarm Scheduled',
         `AlarmManager.setExactAndAllowWhileIdle() for ${created.contactName}`
       );
+    }
+
+    if (options?.exportCalendar && targetForIcs) {
+      handleExportCalendar(targetForIcs);
     }
 
     requestWebNotificationPermission();
@@ -917,6 +959,7 @@ export default function App() {
                           `To ${rem.contactName}: ${text}`
                         );
                       }}
+                      onExportCalendar={handleExportCalendar}
                     />
                   )}
 
@@ -1245,6 +1288,7 @@ export default function App() {
         isOpen={isAddModalOpen}
         editingReminder={editingReminder}
         callLists={callLists}
+        platform={deviceEnv.platform}
         onClose={() => {
           setIsAddModalOpen(false);
           setEditingReminder(null);
